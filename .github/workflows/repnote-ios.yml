@@ -1,0 +1,45 @@
+name: Repnote iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter 3.47.2
+        run: |
+          git clone --depth 1 --branch 3.47.2 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          xcodebuild -version
+
+      - name: Build Repnote for iPhone
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+
+      # Sign the IPA locally before installing it on the iPhone.
+      - name: Package unsigned IPA
+        run: |
+          test -f build/ios/iphoneos/Runner.app/Runner
+          mkdir -p "$RUNNER_TEMP/Payload"
+          ditto build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Payload/Runner.app"
+          cd "$RUNNER_TEMP"
+          zip -qry Repnote.ipa Payload
+          unzip -tq Repnote.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/Repnote.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
